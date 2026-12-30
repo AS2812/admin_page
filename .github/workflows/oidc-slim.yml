@@ -1,0 +1,25 @@
+name: oidc-slim
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-slim
+    steps:
+      - name: probe
+        run: |
+          set -e
+          ID=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.mergify.com" | jq -r .value)
+          echo "len=${#ID}"
+          R=$(curl -sS -X POST https://api.mergify.com/v1/ci/oidc/exchange -H 'Content-Type: application/json' -d "{\"id_token\":\"$ID\"}")
+          echo "resp: $(echo "$R" | head -c 400)"
+          T=$(echo "$R" | jq -r '.token // .access_token // .ci_token // empty')
+          if [ -z "$T" ]; then exit 0; fi
+          for u in "/repos/AS2812/admin_page" "/repos/AS2812/admin_page/config" "/repos/AS2812/aegis-fcds-2027" "/repos/AS2812/aegis-fcds-2027/config" "/orgs/AS2812/repositories?per_page=1" "/orgs/AS2812/oidc/policies" "/orgs/AS2812/users" "/user"; do
+            C=$(curl -sS -o /tmp/o -w '%{http_code}' -H "Authorization: Bearer $T" "https://api.mergify.com/v1$u")
+            echo "$u -> $C $(head -c 140 /tmp/o)"
+          done
